@@ -106,6 +106,16 @@ for _, ft in ipairs({ "javascript", "javascriptreact", "typescript", "typescript
   assert_equal(formatters.stop_after_first, true, ft .. " formatter fallback")
 end
 
+-- Markdown fenced-block yank: pure-function checks plus the buffer-local mapping.
+dofile("scripts/check_markdown_yank.lua")
+local md_path = tempdir .. "/notes.md"
+vim.fn.writefile({}, md_path)
+vim.cmd.edit(vim.fn.fnameescape(md_path))
+vim.wait(1000, function() return vim.bo.filetype == "markdown" end)
+assert_equal(vim.fn.maparg("<leader>cy", "n", false, true).desc, "Copy Fenced Code Block Contents", "markdown yank")
+vim.cmd.edit(vim.fn.fnameescape(tempdir .. "/app.py"))
+assert_equal(vim.fn.maparg("<leader>cy", "n"), "", "markdown yank is buffer-local")
+
 dofile("scripts/check_regressions.lua")
 for _, client in ipairs(vim.lsp.get_clients()) do
   client:stop(true)

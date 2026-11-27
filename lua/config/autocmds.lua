@@ -150,6 +150,17 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
+-- markdown: copy the contents of the outermost fenced code block under the cursor
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = { "markdown" },
+  callback = function(ev)
+    vim.keymap.set("n", "<leader>cy", function() require("config.markdown_yank").yank() end, {
+      buffer = ev.buf,
+      desc = "Copy Fenced Code Block Contents",
+    })
+  end,
+})
+
 -- Pick up files rewritten by external programs while the window stays in the
 -- foreground (LazyVim only runs checktime on FocusGained / TermClose / TermLeave)
 vim.api.nvim_create_autocmd("CursorHold", {
