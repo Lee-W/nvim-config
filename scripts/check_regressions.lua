@@ -40,6 +40,14 @@ assert_equal(root, tempdir, "uv workspace root")
 python.on_init(client)
 settings.python.pythonPath = tempdir .. "/.venv/bin/python"
 assert_equal(client.settings, settings, "workspace venv preserves other settings")
+local status = require("config.python_status")
+local get_clients = vim.lsp.get_clients
+vim.lsp.get_clients = function() return { client } end
+vim.b.venv_selector_last_python = "/envs/chosen/bin/python"
+assert_equal(status(), "py chosen  bp " .. vim.fs.basename(tempdir), "selected environment and workspace")
+vim.b.venv_selector_last_python = nil
+assert_equal(status(), "py " .. vim.fs.basename(tempdir) .. "/.venv  bp " .. vim.fs.basename(tempdir), "workspace venv")
+vim.lsp.get_clients = get_clients
 vim.api.nvim_buf_delete(buf, { force = true })
 
 require("lazy").load({ plugins = { "diffview.nvim" } })
@@ -150,7 +158,7 @@ local ok, err = xpcall(function()
       else
         -- Never forward to the captured `notify`: it may be LazyVim's lazy_notify
         -- queue, which re-queues every call during replay, so ipairs() never ends.
-        other_notifications[#other_notifications + 1] = tostring(message)
+        other_notifications[#other_notifications + 1] = { message, ... }
       end
     end
     diffview.open = function(args) opened[#opened + 1] = args end
@@ -189,9 +197,47 @@ end, debug.traceback)
 vim.system, vim.notify, diffview.open = system, notify, open
 vim.cmd.cd(vim.fn.fnameescape(cwd))
 for _, message in ipairs(other_notifications) do
-  io.stderr:write("[check_regressions] suppressed notify: ", message, "\n")
+  notify(unpack(message))
 end
 assert(ok, err)
+
+-- Exercise the asynchronous default base lookup and picker without checking out a branch.
+local branch = vim.fn.maparg("<leader>gvb", "n", false, true).callback
+local pick = vim.fn.maparg("<leader>gvB", "n", false, true).callback
+local branches = Snacks.picker.git_branches
+local confirmed, response, view_args
+local refs = {}
+diffview.open = function(args) view_args = args end
+vim.system = function(cmd, opts, callback)
+  if cmd[2] ~= "rev-parse" or cmd[4] ~= "--quiet" then
+    return system(cmd, opts, callback)
+  end
+  assert(opts.cwd == cwd and opts.timeout > 0 and callback)
+  refs[#refs + 1] = cmd[5]
+  response = callback
+end
+branch()
+assert_equal(refs, { "upstream/HEAD" }, "first probe")
+response({ code = 1 })
+assert(vim.wait(1000, function() return #refs == 2 end))
+assert_equal(refs[2], "origin/HEAD", "fallback probe")
+response({ code = 0 })
+assert(vim.wait(1000, function() return view_args ~= nil end))
+assert_equal(view_args, { "-C=" .. cwd, "origin/HEAD...HEAD", "--imply-local" }, "branch diff")
+vim.system = system
+Snacks.picker.git_branches = function(opts)
+  assert(opts.all)
+  confirmed = opts.confirm
+end
+pick()
+view_args = nil
+confirmed({}, nil)
+assert_equal(view_args, nil, "empty branch selection")
+local closed = false
+confirmed({ close = function() closed = true end }, { branch = "remotes/origin/topic", cwd = tempdir })
+assert(closed)
+assert_equal(view_args, { "-C=" .. tempdir, "remotes/origin/topic...HEAD", "--imply-local" }, "chosen branch")
+Snacks.picker.git_branches, diffview.open = branches, open
 
 -- Use a disposable repository so this works in CI's shallow checkout as well.
 -- A space in the path also exercises Diffview's explicit repository argument.
@@ -220,6 +266,10 @@ local retries = 0
 local plain_notify = vim.notify
 vim.notify = function(msg, level, opts)
   last_notification = tostring(msg)
+  -- This specific race is already checked by the bounded retry below.
+  if last_notification:find("Not a repo (or any parent), or no supported VCS adapter!", 1, true) then
+    return
+  end
   return plain_notify(msg, level, opts)
 end
 for attempt = 0, max_open_retries do

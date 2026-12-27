@@ -1,17 +1,53 @@
--- Review the whole branch against wherever it forked from. In a fork workflow
--- origin is your own fork, so upstream is the honest baseline; fall further back
--- because plenty of clones never resolve a remote HEAD.
-local function diffview_branch()
-  local function exists(ref) return vim.system({ "git", "rev-parse", "--verify", "--quiet", ref }):wait().code == 0 end
-  -- --imply-local points the HEAD side at the real files rather than blobs read
-  -- out of git, which keeps LSP working and lets fixes happen in the diff itself
-  for _, ref in ipairs({ "upstream/HEAD", "origin/HEAD", "origin/main", "origin/master" }) do
-    if exists(ref) then
-      return vim.cmd("DiffviewOpen " .. ref .. "...HEAD --imply-local")
-    end
+local function run(cwd, cmd, callback)
+  -- Schedule process completion before using Neovim APIs.
+  callback = vim.schedule_wrap(callback)
+  local ok, err = pcall(vim.system, cmd, { text = true, cwd = cwd, timeout = 30000 }, callback)
+  if not ok then
+    callback({ code = -1, stdout = "", stderr = tostring(err) })
   end
-  vim.notify("Diffview: no remote base found, diffing against HEAD~1", vim.log.levels.WARN)
-  vim.cmd("DiffviewOpen HEAD~1...HEAD --imply-local")
+end
+
+local function compare(cwd, base) require("diffview").open({ "-C=" .. cwd, base .. "...HEAD", "--imply-local" }) end
+
+local function diffview_branch()
+  local cwd = vim.fn.getcwd()
+  local refs = { "upstream/HEAD", "origin/HEAD", "origin/main", "origin/master", "HEAD~1" }
+  local function probe(index)
+    local ref = refs[index]
+    if not ref then
+      return vim.notify("Diffview: no remote base or parent commit found", vim.log.levels.WARN)
+    end
+    run(cwd, { "git", "rev-parse", "--verify", "--quiet", ref }, function(result)
+      if result.code == 1 then
+        return probe(index + 1)
+      end
+      if result.code ~= 0 then
+        return vim.notify("Diffview: " .. (result.stderr or "git rev-parse failed"), vim.log.levels.WARN)
+      end
+      if ref == "HEAD~1" then
+        vim.notify("Diffview: no remote base found, diffing against HEAD~1", vim.log.levels.WARN)
+      end
+      compare(cwd, ref)
+    end)
+  end
+  probe(1)
+end
+
+local function pick_branch()
+  local cwd = vim.fn.getcwd()
+  Snacks.picker.git_branches({
+    title = "Compare branch with HEAD",
+    cwd = cwd,
+    all = true,
+    win = { input = { keys = { ["<c-a>"] = false, ["<c-x>"] = false } } },
+    confirm = function(picker, item)
+      if not item or not item.branch then
+        return
+      end
+      picker:close()
+      compare(item.cwd or cwd, item.branch)
+    end,
+  })
 end
 
 -- Diff exactly what GitHub shows for the checked-out PR: its real base (not a
@@ -19,23 +55,13 @@ end
 -- remote refs are the usual reason a local diff disagrees with the PR page.
 local function diffview_pr()
   local cwd = vim.fn.getcwd()
-  local command_timeout_ms = 30000
   local function warn(message) vim.notify("Diffview: " .. message, vim.log.levels.WARN) end
   local function failure(cmd, result)
     local detail = result.code == 124 and "timed out" or vim.trim(result.stderr or "")
     return table.concat(cmd, " ") .. ": " .. (detail ~= "" and detail or "exit " .. result.code)
   end
-  local function run(cmd, callback)
-    -- Schedule process completion before using Neovim APIs.
-    callback = vim.schedule_wrap(callback)
-    local ok, err = pcall(vim.system, cmd, { text = true, cwd = cwd, timeout = command_timeout_ms }, callback)
-    if not ok then
-      callback({ code = -1, stdout = "", stderr = tostring(err) })
-    end
-  end
-
   local query = { "gh", "pr", "view", "--json", "baseRefName,baseRefOid" }
-  run(query, function(view)
+  run(cwd, query, function(view)
     if view.code ~= 0 then
       return warn(failure(query, view))
     end
@@ -55,16 +81,16 @@ local function diffview_pr()
     -- after each attempt, and keep trying until that commit is available.
     local remotes, errors = { "upstream", "origin" }, {}
     local function open_or_fetch(index)
-      run({ "git", "cat-file", "-e", pr.baseRefOid .. "^{commit}" }, function(result)
+      run(cwd, { "git", "cat-file", "-e", pr.baseRefOid .. "^{commit}" }, function(result)
         if result.code == 0 then
-          return require("diffview").open({ "-C=" .. cwd, pr.baseRefOid .. "...HEAD", "--imply-local" })
+          return compare(cwd, pr.baseRefOid)
         end
         local remote = remotes[index]
         if not remote then
           return warn("PR base commit is unavailable: " .. pr.baseRefOid .. "\n" .. table.concat(errors, "\n"))
         end
         local fetch = { "git", "fetch", remote, pr.baseRefName }
-        run(fetch, function(fetched)
+        run(cwd, fetch, function(fetched)
           if fetched.code ~= 0 then
             errors[#errors + 1] = failure(fetch, fetched)
           end
@@ -150,6 +176,7 @@ return {
     keys = {
       { "<leader>gvv", "<cmd>DiffviewOpen<cr>", desc = "Diffview (working tree)" },
       { "<leader>gvb", diffview_branch, desc = "Diffview (branch vs upstream/origin)" },
+      { "<leader>gvB", pick_branch, desc = "Diffview (choose base branch)" },
       { "<leader>gvp", diffview_pr, desc = "Diffview (PR vs its real base)" },
       { "<leader>gvf", "<cmd>DiffviewFileHistory %<cr>", desc = "File History (current file)" },
       { "<leader>gvF", "<cmd>DiffviewFileHistory<cr>", desc = "File History (repo)" },

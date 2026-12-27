@@ -1,3 +1,5 @@
+local function prettier() return { "prettierd", "prettier", stop_after_first = true } end
+
 return {
   {
     -- change nvim-lspconfig options
@@ -128,10 +130,10 @@ return {
         rust = { "rustfmt", lsp_format = "fallback" },
         -- toml = { "taplo" },
         markdown = { "rumdl" },
-        javascript = { "prettierd", "prettier", stop_after_first = true },
-        javascriptreact = { "prettierd", "prettier", stop_after_first = true },
-        typescript = { "prettierd", "prettier", stop_after_first = true },
-        typescriptreact = { "prettierd", "prettier", stop_after_first = true },
+        javascript = prettier(),
+        javascriptreact = prettier(),
+        typescript = prettier(),
+        typescriptreact = prettier(),
         css = { "prettier" }, -- Use Prettier for CSS files
         -- codespell removed: auto-"fixes" valid words on save (e.g. ser -> set)
         ["_"] = { "trim_whitespace", "trim_newlines" },

@@ -11,6 +11,7 @@ return {
       opts.options.theme = "auto"
       vim.list_extend(opts.extensions, { "nvim-tree", "fugitive" })
       table.insert(opts.sections.lualine_x, 1, "ring")
+      table.insert(opts.sections.lualine_x, 1, { require("config.python_status") })
     end,
   },
   {
