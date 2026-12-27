@@ -1,20 +1,18 @@
--- Autocmds are automatically loaded on the VeryLazy
--- Default autocmds that are always set: https://github.com/LazyVim/LazyVim/blob/main/lua/lazyvim/config/autocmds.lua
--- Add any additional autocmds here
---
---
-
--- Check if we need to reload the file when it changed
+local group = vim.api.nvim_create_augroup("user_config", { clear = true })
+local function autocmd(events, opts)
+  opts.group = group
+  vim.api.nvim_create_autocmd(events, opts)
+end
 
 ----disable expandtab when editing makefile
-vim.api.nvim_create_autocmd("FileType", {
+autocmd("FileType", {
   pattern = { "make" },
   callback = function() vim.opt_local.expandtab = false end,
 })
 
 ----file type specific setting
 
-vim.api.nvim_create_autocmd("FileType", {
+autocmd("FileType", {
   pattern = { "gitcommit" },
   callback = function()
     vim.opt_local.wrap = true
@@ -24,7 +22,7 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 
 -- 2-space indent for web/template filetypes
-vim.api.nvim_create_autocmd("FileType", {
+autocmd("FileType", {
   pattern = {
     "html",
     "htmldjango",
@@ -44,7 +42,7 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
-vim.api.nvim_create_autocmd("FileType", {
+autocmd("FileType", {
   pattern = { "text" },
   callback = function() vim.opt_local.textwidth = 78 end,
 })
@@ -67,7 +65,7 @@ local function brighten_win_separator()
   vim.api.nvim_set_hl(0, "WinSeparator", { fg = fg })
 end
 
-vim.api.nvim_create_autocmd("ColorScheme", { callback = brighten_win_separator })
+autocmd("ColorScheme", { callback = brighten_win_separator })
 brighten_win_separator()
 
 ---- make diffs actually readable
@@ -92,7 +90,7 @@ local function strengthen_diff_hl()
   vim.api.nvim_set_hl(0, "DiffText", { bg = "#4c63a0", bold = true })
 end
 
-vim.api.nvim_create_autocmd("ColorScheme", { callback = strengthen_diff_hl })
+autocmd("ColorScheme", { callback = strengthen_diff_hl })
 strengthen_diff_hl()
 
 ---- no format-on-save, no diagnostics for maigo working files
@@ -101,7 +99,7 @@ strengthen_diff_hl()
 -- rescheduling redrawtabline kept that wait spinning at 100% CPU.
 -- Their compact layout (list right under a heading) also trips rumdl
 -- MD022/MD032, which is noise for files we only read.
-vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
+autocmd({ "BufReadPost", "BufNewFile" }, {
   pattern = "*/.maigo/*",
   callback = function(ev)
     vim.b[ev.buf].autoformat = false
@@ -113,7 +111,7 @@ vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
 -- Otherwise cwd stays where the shell was, so cwd-based pickers (<C-P>) search
 -- the whole repo instead of the directory that was opened -- and for a
 -- globally-gitignored dir like .maigo they never list its files at all.
-vim.api.nvim_create_autocmd("VimEnter", {
+autocmd("VimEnter", {
   callback = function()
     if vim.fn.argc() == 1 and vim.fn.isdirectory(vim.fn.argv(0)) == 1 then
       vim.cmd.cd(vim.fn.fnameescape(vim.fn.argv(0)))
@@ -122,16 +120,19 @@ vim.api.nvim_create_autocmd("VimEnter", {
 })
 
 -- Large markdown (e.g. .maigo review rubrics, ~160KB) makes wrap+spell+render-markdown crawl
-vim.api.nvim_create_autocmd("BufWinEnter", {
-  pattern = "*.md",
+autocmd("BufWinEnter", {
+  pattern = { "*.md", "*.markdown", "*.json", "*.jsonl", "*.jsonc", "*.yaml", "*.yml", "*.log" },
   callback = function(ev)
     local ok, stat = pcall(vim.uv.fs_stat, vim.api.nvim_buf_get_name(ev.buf))
     if not (ok and stat and stat.size > 100 * 1024) then
       return
     end
-    vim.wo.spell = false
-    vim.wo.wrap = false
-    vim.wo.cursorline = false
+    vim.opt_local.spell = false
+    vim.opt_local.wrap = false
+    vim.opt_local.cursorline = false
+    if vim.bo[ev.buf].filetype ~= "markdown" then
+      return
+    end
     local rm_ok, rm = pcall(require, "render-markdown")
     if rm_ok then
       rm.buf_disable()
@@ -142,7 +143,7 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
 -- markdown: wrapped continuation lines keep the indent of their list item, so a
 -- long list line does not fall back to column 0 (list:-1 aligns with the text
 -- after the bullet / number)
-vim.api.nvim_create_autocmd("FileType", {
+autocmd("FileType", {
   pattern = { "markdown" },
   callback = function()
     vim.opt_local.breakindent = true
@@ -151,24 +152,37 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 
 -- markdown: copy the contents of the outermost fenced code block under the cursor
-vim.api.nvim_create_autocmd("FileType", {
+autocmd("FileType", {
   pattern = { "markdown" },
   callback = function(ev)
     vim.keymap.set("n", "<leader>cy", function() require("config.markdown_yank").yank() end, {
       buffer = ev.buf,
       desc = "Copy Fenced Code Block Contents",
     })
+    vim.keymap.set(
+      "n",
+      "<leader>cY",
+      function() require("config.markdown_yank").yank({ include_fences = true }) end,
+      { buffer = ev.buf, desc = "Copy Code Block With Fences" }
+    )
   end,
 })
 
 -- Pick up files rewritten by external programs while the window stays in the
 -- foreground (LazyVim only runs checktime on FocusGained / TermClose / TermLeave)
-vim.api.nvim_create_autocmd("CursorHold", {
-  group = vim.api.nvim_create_augroup("checktime_on_idle", { clear = true }),
+local last_scan = -math.huge
+autocmd("CursorHold", {
   callback = function()
     if vim.bo.buftype ~= "" or vim.fn.getcmdwintype() ~= "" or vim.fn.mode():sub(1, 1) == "c" then
       return
     end
-    pcall(vim.cmd, "silent! checktime")
+    -- Keep the visible file fresh even when throttling scans of hidden buffers.
+    local now = vim.uv.now()
+    if now - last_scan >= 2000 then
+      last_scan = now
+      vim.cmd("silent! checktime")
+    else
+      vim.cmd("silent! checktime " .. vim.api.nvim_get_current_buf())
+    end
   end,
 })

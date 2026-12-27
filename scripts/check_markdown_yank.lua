@@ -91,12 +91,30 @@ assert_equal(yank.find_block({ "    ```", "    a", "    ```" }, 2), nil, "4-spac
 -- Backtick fence with a backtick in the info string is inline code, not a fence.
 assert_equal(yank.find_block({ "``` a`b", "x" }, 2), nil, "backtick in info string")
 
+-- List and quote delimiters must not consume prose or the next real block.
+for _, lines in ipairs({
+  { "- ```lua", "  print(1)", "  ```", "", "prose", "```sh", "echo hi", "```" },
+  { "1. ~~~js", "   foo()", "   ~~~", "", "prose", "```sh", "echo hi", "```" },
+  { "> ```lua", "> print(1)", "> ```", "", "prose", "```sh", "echo hi", "```" },
+}) do
+  for row = 1, 5 do
+    assert_equal(yank.find_block(lines, row), nil, "container row " .. row)
+  end
+  assert_equal(yank.find_block(lines, 7), { "echo hi" }, "block after container")
+end
+assert_equal(yank.find_block(verbatim, 2), { "", "  indented  ", "\ttab\t", "", "trailing   ", "" }, "blank line")
+
 -- Buffer API plus yank to a named register (never the system clipboard).
 local buf = vim.api.nvim_create_buf(false, true)
 vim.api.nvim_buf_set_lines(buf, 0, -1, false, nested)
 assert_equal(yank.get(buf, 5), nested_content, "get from buffer")
 assert_equal(yank.yank({ buf = buf, row = 4, reg = "a" }), nested_content, "yank return value")
 assert_equal(vim.fn.getreg("a"), table.concat(nested_content, "\n"), "yank register content")
+vim.api.nvim_buf_set_lines(buf, 0, -1, false, info)
+yank.yank({ buf = buf, row = 5, reg = "a", include_fences = true })
+assert_equal(vim.fn.getreg("a"), table.concat(info, "\n", 2, 8), "preserve outer fences and language")
+vim.api.nvim_buf_set_lines(buf, 0, -1, false, unclosed)
+assert_equal(yank.get(buf, 3, true), vim.list_slice(unclosed, 2), "do not invent closing fence")
 vim.fn.setreg("b", "keep")
 local original_notify = vim.notify
 local notified
