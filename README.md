@@ -17,7 +17,7 @@ A personal Neovim configuration built on [LazyVim](https://github.com/LazyVim/La
 
 | Tool | Purpose |
 |------|---------|
-| Neovim ≥ 0.12.0 (LuaJIT; CI uses 0.12.5) | Required by [Treesitter](https://github.com/nvim-treesitter/nvim-treesitter#requirements) and `diffopt=inline:char` |
+| Neovim ≥ 0.12.0 (LuaJIT; CI tests 0.12.5 and 0.13.0) | Required by [Treesitter](https://github.com/nvim-treesitter/nvim-treesitter#requirements) and `diffopt=inline:char` |
 | Git | Plugin manager bootstrap |
 | Node.js + Yarn | Several LSP servers; build the Markdown preview server |
 | Python 3 + `uv` | Python toolchain (ruff, basedpyright) |
@@ -51,7 +51,13 @@ Markdown formatting calls `rumdl`. Python debugging starts the adapter through
 dependencies in the project's virtualenv. Rust formatting requires `rustfmt`.
 
 The optional Claude panel requires the `claude` CLI, and RiNG integration requires
-the `ring` CLI. Use `:checkhealth` and `:ConformInfo` to diagnose missing tools.
+the `ring` CLI. Use `:checkhealth userconfig` and `:ConformInfo` to diagnose missing tools.
+
+For Python buffers, the status line shows the virtual environment (`py`) and the
+attached BasedPyright workspace (`bp`) when available. For Markdown, JSON, YAML
+and log files over 100 KiB, the window disables wrapping, spell checking and
+cursor-line highlighting. Large Markdown buffers also skip rendered previews
+inside the editor.
 
 ### Key Mappings
 
@@ -78,6 +84,8 @@ keys. Buffer-local mappings (for example, in Diffview) take precedence.
 | `gb` / `gB` | Next / previous buffer |
 | `<leader>cf` | Format buffer / visual selection |
 | `<leader>uf` / `<leader>uF` | Toggle autoformat globally / for the buffer |
+| `<leader>cy` | Copy the contents of the outer Markdown code fence, skipping lists and quotes |
+| `<leader>cY` | Copy the same Markdown block with its original fences and language tag |
 | `<leader>cp` | Toggle browser Markdown preview (Markdown buffers) |
 | `zR` / `zM` | Open / close all folds (UFO) |
 | `<leader>db` | Toggle DAP breakpoint |
@@ -196,6 +204,7 @@ Diffview workflow:
 |---------------|--------|
 | `<leader>gvv` | Review working-tree changes |
 | `<leader>gvb` | Review the branch against its upstream (or origin) base |
+| `<leader>gvB` | Pick a local or remote branch as the comparison base without switching branches |
 | `<leader>gvp` | Review the checked-out PR against its GitHub base |
 | `<leader>gvf` / `<leader>gvF` | File history for the current file / the whole repo |
 | `<leader>gvq` | Close Diffview |
@@ -207,7 +216,7 @@ Diffview workflow:
 | `<C-f>` / `<C-b>` | From the file panel, scroll the diff without leaving it |
 | `g<C-x>` | Cycle diff layouts |
 
-`<leader>gvb` tries `upstream/HEAD`, `origin/HEAD`, `origin/main`, then `origin/master`.
+`<leader>gvb` asynchronously tries `upstream/HEAD`, `origin/HEAD`, `origin/main`, then `origin/master`.
 If none exists, it warns and falls back to `HEAD~1`. This branch comparison uses
 `--imply-local`, so the HEAD side shows editable working-tree files with LSP support.
 `<leader>gvv` compares the index with the working tree. File history opens historical
@@ -288,8 +297,13 @@ Run these checks from this repository after changing configuration:
 ```bash
 stylua --check .
 nvim --clean --headless -l scripts/check_lua.lua
-nvim --headless "+lua local ok, err = pcall(dofile, 'scripts/check_config.lua'); if not ok then vim.api.nvim_err_writeln(err); vim.cmd('cquit 1') end" +qa
+nvim --clean --headless -l scripts/check_autocmds.lua
+bash scripts/check_smoke.sh
 ```
+
+Unexpected error notifications and Lua callback errors fail the smoke test.
+CI enables wait tracing. Run `NVIM_WAIT_TRACE=1 nvim` locally to record waits
+longer than five seconds under `stdpath("state")/stuck-wait-*.log`.
 
 The smoke checks require installed plugins and check effective keymaps, virtualenv
 options, filetype loading, formatter configuration, Python workspace initialization,
@@ -305,7 +319,7 @@ Claude sessions end to end.
 
 | 工具 | 用途 |
 |------|------|
-| Neovim ≥ 0.12.0（LuaJIT；CI 使用 0.12.5） | [Treesitter](https://github.com/nvim-treesitter/nvim-treesitter#requirements) 與 `diffopt=inline:char` 所需版本 |
+| Neovim ≥ 0.12.0（LuaJIT；CI 測試 0.12.5 與 0.13.0） | [Treesitter](https://github.com/nvim-treesitter/nvim-treesitter#requirements) 與 `diffopt=inline:char` 所需版本 |
 | Git | Plugin 管理器自動啟動 |
 | Node.js + Yarn | 部分 LSP server 依賴，以及建置 Markdown 預覽伺服器 |
 | Python 3 + `uv` | Python 工具鏈（ruff、basedpyright） |
@@ -338,7 +352,11 @@ uv tool install rumdl
 `debugpy`。`pytest` 與專案依賴請裝在專案的虛擬環境中；Rust 格式化需要 `rustfmt`。
 
 Claude 面板需要另外安裝 `claude` CLI，RiNG 整合需要 `ring` CLI。
-可用 `:checkhealth` 與 `:ConformInfo` 確認缺少哪些工具。
+可用 `:checkhealth userconfig` 與 `:ConformInfo` 確認缺少哪些工具。
+
+編輯 Python 時，狀態列會顯示可辨識的虛擬環境（`py`）與已連線的 BasedPyright
+工作區（`bp`）。開啟超過 100 KiB 的 Markdown、JSON、YAML 或 log 檔時，
+會在該視窗關閉自動換行、拼字檢查與游標列高亮。大型 Markdown 也會停用編輯器內的渲染。
 
 ### 快捷鍵一覽
 
@@ -365,6 +383,8 @@ Claude 面板需要另外安裝 `claude` CLI，RiNG 整合需要 `ring` CLI。
 | `gb` / `gB` | 下一個 / 上一個 buffer |
 | `<leader>cf` | 格式化 buffer／選取範圍 |
 | `<leader>uf` / `<leader>uF` | 切換全域／目前 buffer 的自動格式化 |
+| `<leader>cy` | 複製 Markdown 最外層程式碼區塊的內容，略過列表與引用內的區塊 |
+| `<leader>cY` | 複製同一區塊，保留原始圍欄與語言標記 |
 | `<leader>cp` | 開關瀏覽器 Markdown 預覽（Markdown buffer） |
 | `zR` / `zM` | 展開／收合所有摺疊（UFO） |
 | `<leader>db` | 切換 DAP 中斷點 |
@@ -481,6 +501,7 @@ Diffview 操作：
 |------------|------|
 | `<leader>gvv` | 審閱工作目錄的變更 |
 | `<leader>gvb` | 以 upstream（或 origin）為基準審閱整條 branch |
+| `<leader>gvB` | 選擇本機或遠端分支作為比較基準，保留目前分支 |
 | `<leader>gvp` | 以 GitHub 上的 base 審閱目前 checkout 的 PR |
 | `<leader>gvf`／`<leader>gvF` | 當前檔案／整個 repo 的檔案歷史 |
 | `<leader>gvq` | 關閉 Diffview |
@@ -492,7 +513,7 @@ Diffview 操作：
 | `<C-f>`／`<C-b>` | 游標留在檔案面板，直接捲動右側 diff |
 | `g<C-x>` | 循環切換 diff 版面 |
 
-`<leader>gvb` 依序嘗試 `upstream/HEAD`、`origin/HEAD`、`origin/main`、`origin/master`；
+`<leader>gvb` 在背景依序嘗試 `upstream/HEAD`、`origin/HEAD`、`origin/main`、`origin/master`；
 都不存在時會顯示警告並退回 `HEAD~1`。這個 branch 比較入口帶有 `--imply-local`，
 HEAD 那一側會顯示可編輯的工作目錄檔案，並保留 LSP。
 `<leader>gvv` 比較 index 與工作目錄；檔案歷史則開啟歷史版本，需要編輯時可在 diff 中
@@ -571,8 +592,13 @@ LazyVim 預設啟用自動格式化，可用 `:ConformInfo` 查看目前 buffer 
 ```bash
 stylua --check .
 nvim --clean --headless -l scripts/check_lua.lua
-nvim --headless "+lua local ok, err = pcall(dofile, 'scripts/check_config.lua'); if not ok then vim.api.nvim_err_writeln(err); vim.cmd('cquit 1') end" +qa
+nvim --clean --headless -l scripts/check_autocmds.lua
+bash scripts/check_smoke.sh
 ```
+
+遇到未預期的錯誤通知或 Lua callback 錯誤時，冒煙測試會失敗。
+CI 預設啟用等待追蹤。本機可用 `NVIM_WAIT_TRACE=1 nvim` 啟動，
+將超過五秒的等待記錄到 `stdpath("state")/stuck-wait-*.log`。
 
 冒煙測試需要先安裝外掛，會檢查實際生效的快捷鍵、虛擬環境選項、filetype 載入、
 formatter 配置、Python workspace 初始化，以及關閉 Diffview 後的快捷鍵清理。

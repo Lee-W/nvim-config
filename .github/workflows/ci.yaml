@@ -10,7 +10,12 @@ permissions:
 jobs:
   config:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        neovim: [v0.12.5, v0.13.0]
     env:
+      NVIM_WAIT_TRACE: "1"
       XDG_CONFIG_HOME: /tmp/nvim-ci/config
       XDG_DATA_HOME: /tmp/nvim-ci/data
       XDG_STATE_HOME: /tmp/nvim-ci/state
@@ -27,7 +32,7 @@ jobs:
       - name: Install Neovim
         uses: rhysd/action-setup-vim@v1
         with:
-          version: v0.12.5
+          version: ${{ matrix.neovim }}
           neovim: true
 
       - name: Install Node.js
@@ -48,12 +53,15 @@ jobs:
       - name: Check Lua syntax
         run: nvim --clean --headless -l scripts/check_lua.lua
 
+      - name: Check autocmds without plugins
+        run: nvim --clean --headless -l scripts/check_autocmds.lua
+
       - name: Install plugins
         run: nvim --headless "+Lazy! restore" +qa
 
       - name: Run configuration smoke checks
         timeout-minutes: 3
-        run: timeout -k 10 --signal=INT 90 nvim -V1/tmp/nvim-ci/smoke-verbose.log --headless "+lua local ok, err = pcall(dofile, 'scripts/check_config.lua'); if not ok then vim.api.nvim_err_writeln(err); vim.cmd('cquit 1') end" +qa
+        run: timeout -k 10 --signal=INT 90 bash scripts/check_smoke.sh -V1/tmp/nvim-ci/smoke-verbose.log
 
       - name: Show stuck-wait traces
         if: always()
@@ -69,7 +77,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-diagnostics
+          name: smoke-diagnostics-${{ matrix.neovim }}
           path: |
             /tmp/nvim-ci/smoke-verbose.log
             /tmp/nvim-ci/state/nvim/stuck-wait-*.log

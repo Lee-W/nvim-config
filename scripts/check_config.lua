@@ -9,13 +9,19 @@ local function contains(values, expected) return vim.tbl_contains(values, expect
 -- aborts the autocmd (e.g. venv-selector's missing-fd notice) that triggered it.
 -- Record notifications instead; never forward them, as the original may be that queue.
 local original_notify = vim.notify
-local notifications = {}
+local failures = {}
 local level_names = {}
 for name, level in pairs(vim.log.levels) do
   level_names[level] = name
 end
 vim.notify = function(msg, level)
-  notifications[#notifications + 1] = { msg = tostring(msg), level = level }
+  -- venv-selector reports a missing optional file finder as an error on CI.
+  local missing_fd = tostring(msg):find("Cannot find any fd binary on your system.", 1, true)
+    and vim.fn.executable("fd") == 0
+    and vim.fn.executable("fdfind") == 0
+  if level == vim.log.levels.ERROR and not missing_fd then
+    failures[#failures + 1] = tostring(msg)
+  end
   io.stderr:write(("[check_config] notify(%s): %s\n"):format(level_names[level or vim.log.levels.INFO], tostring(msg)))
 end
 
@@ -113,7 +119,9 @@ vim.fn.writefile({}, md_path)
 vim.cmd.edit(vim.fn.fnameescape(md_path))
 vim.wait(1000, function() return vim.bo.filetype == "markdown" end)
 assert_equal(vim.fn.maparg("<leader>cy", "n", false, true).desc, "Copy Fenced Code Block Contents", "markdown yank")
+assert_equal(vim.fn.maparg("<leader>cY", "n", false, true).desc, "Copy Code Block With Fences", "full block")
 vim.cmd.edit(vim.fn.fnameescape(tempdir .. "/app.py"))
+assert_equal(vim.fn.maparg("<leader>cY", "n"), "", "full block yank is buffer-local")
 assert_equal(vim.fn.maparg("<leader>cy", "n"), "", "markdown yank is buffer-local")
 
 dofile("scripts/check_regressions.lua")
@@ -121,5 +129,6 @@ for _, client in ipairs(vim.lsp.get_clients()) do
   client:stop(true)
 end
 vim.notify = original_notify
+assert(#failures == 0, "Unexpected ERROR notifications:\n" .. table.concat(failures, "\n"))
 -- tempname() fixtures are removed by Neovim on exit, after background jobs stop.
 print("Configuration smoke checks: ok")
