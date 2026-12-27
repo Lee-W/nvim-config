@@ -25,6 +25,11 @@ vim.notify = function(msg, level)
   io.stderr:write(("[check_config] notify(%s): %s\n"):format(level_names[level or vim.log.levels.INFO], tostring(msg)))
 end
 
+-- Skip background tool and parser downloads before LazyVim loads these plugins.
+-- Mason reports unfinished installs as errors when the smoke process exits.
+LazyVim.opts("mason.nvim").ensure_installed = {}
+LazyVim.opts("nvim-treesitter").ensure_installed = {}
+
 -- Headless Neovim does not emit UIEnter, so trigger LazyVim's deferred user
 -- configuration before checking FileType autocmds and lazy-loading behavior.
 vim.api.nvim_exec_autocmds("User", { pattern = "VeryLazy" })
