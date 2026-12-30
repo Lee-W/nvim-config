@@ -176,4 +176,10 @@ return {
       },
     },
   },
+  {
+    -- linting
+    "mfussenegger/nvim-lint",
+    -- Markdown is deliberately left without a linter (overrides the markdown extra).
+    opts = { linters_by_ft = { markdown = {} } },
+  },
 }

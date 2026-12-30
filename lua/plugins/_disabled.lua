@@ -176,30 +176,4 @@ return {
     end,
     enabled = false,
   },
-  --lsp
-  {
-    -- linting
-    "mfussenegger/nvim-lint",
-
-    enabled = false,
-    optional = true,
-    opts = {
-      linters = {
-        markdownlint = {
-          args = {
-            "--config",
-            vim.fn.stdpath("config") .. "lua/plugins/config/.markdownlint.json",
-            "--",
-          },
-        },
-        ["markdownlint-cli2"] = {
-          args = {
-            "--config",
-            vim.fn.stdpath("config") .. "lua/plugins/config/.markdownlint.json",
-            "--",
-          },
-        },
-      },
-    },
-  },
 }
