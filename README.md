@@ -93,7 +93,7 @@ keys. Buffer-local mappings (for example, in Diffview) take precedence.
 | `<leader>tr` | Run nearest test |
 | `<leader>tf` | Run test file |
 | `<leader>td` | Debug nearest test |
-| `<leader>ta` / `<leader>tl` | Run all tests under cwd / rerun the last test |
+| `<leader>tT` / `<leader>tl` | Run all tests under cwd / rerun the last test |
 | `<leader>ts` / `<leader>tx` | Toggle test summary / stop tests |
 
 Commenting uses Neovim's built-in `gc` mappings, enhanced by `ts-comments.nvim`.
@@ -392,7 +392,7 @@ Claude 面板需要另外安裝 `claude` CLI，RiNG 整合需要 `ring` CLI。
 | `<leader>tr` | 執行最近的測試 |
 | `<leader>tf` | 執行整個測試檔案 |
 | `<leader>td` | 除錯最近的測試 |
-| `<leader>ta` / `<leader>tl` | 執行目前目錄下所有測試／重跑上次測試 |
+| `<leader>tT` / `<leader>tl` | 執行目前目錄下所有測試／重跑上次測試 |
 | `<leader>ts` / `<leader>tx` | 開關測試摘要／停止測試 |
 
 註解使用 Neovim 內建的 `gc` 系列快捷鍵，搭配 `ts-comments.nvim` 改善語法判斷。

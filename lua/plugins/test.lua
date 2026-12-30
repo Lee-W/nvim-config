@@ -32,11 +32,6 @@ return {
         desc = "Run file",
       },
       {
-        "<leader>ta",
-        function() require("neotest").run.run(vim.uv.cwd()) end,
-        desc = "Run all",
-      },
-      {
         "<leader>tl",
         function() require("neotest").run.run_last() end,
         desc = "Run last",

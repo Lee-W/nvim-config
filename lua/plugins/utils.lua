@@ -1,16 +1,5 @@
 return {
   {
-    -- nvim API + plugin types for lua_ls (kills the "Undefined global vim" warnings)
-    "folke/lazydev.nvim",
-    ft = "lua",
-    opts = {
-      library = {
-        { path = "${3rd}/luv/library", words = { "vim%.uv" } },
-        { path = "lazy.nvim", words = { "LazyVim" } },
-      },
-    },
-  },
-  {
     -- project-wide find & replace UI
     "MagicDuck/grug-far.nvim",
     cmd = "GrugFar",
@@ -20,6 +9,11 @@ return {
       normalModeSearch = true,
       maxSearchMatches = 1000,
     },
+  },
+  {
+    -- leave <leader>cs to Aerial (below) instead of Trouble's symbols view
+    "folke/trouble.nvim",
+    keys = { { "<leader>cs", false } },
   },
   {
     -- code outline window
